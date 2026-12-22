@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable duel arena for autonomous bots</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #10131a; color: #eef1f5;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { width: 1280px; margin: 0 auto; padding: 18px 24px 24px; }
+  header h1 { margin: 0; font-size: 40px; letter-spacing: 2px; color: #ffd166; }
+  header p { margin: 4px 0 12px; color: #9aa3b2; font-size: 15px; }
+  nav { display: flex; gap: 8px; margin-bottom: 14px; }
+  nav button { background: #252b38; color: #eef1f5; border: 1px solid #3a4356; border-radius: 8px;
+    padding: 10px 18px; font-size: 16px; cursor: pointer; }
+  nav button.active { background: #ffd166; color: #10131a; border-color: #ffd166; font-weight: 700; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .controls label { font-size: 14px; color: #9aa3b2; }
+  .controls select, .controls input { background: #1b2029; color: #eef1f5; border: 1px solid #3a4356;
+    border-radius: 6px; padding: 8px; font-size: 15px; }
+  button { background: #2f6fed; color: #fff; border: none; border-radius: 8px; padding: 10px 16px;
+    font-size: 15px; cursor: pointer; }
+  button:hover { background: #4a80f0; }
+  .seedline { font-size: 52px; font-weight: 800; letter-spacing: 1px; color: #7df0c0; margin: 6px 0 2px; }
+  .seedsub { color: #9aa3b2; font-size: 14px; margin-bottom: 12px; }
+  .duelhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
+  .botcard { background: #252b38; border-radius: 10px; padding: 12px 16px; font-size: 22px; font-weight: 700; flex: 1; text-align: center; }
+  .bot-a { border: 2px solid #4fc3f7; }
+  .bot-b { border: 2px solid #f27d7d; }
+  .vs { font-size: 20px; font-weight: 800; color: #ffd166; white-space: nowrap; }
+  .capbar { background: #1b2029; border-radius: 6px; height: 12px; width: 340px; overflow: hidden; }
+  .capfill { background: #4fc3f7; height: 100%; }
+  .captext { font-size: 13px; color: #9aa3b2; margin-top: 4px; }
+  .stepcount { font-size: 15px; color: #9aa3b2; text-align: center; }
+  .reason { background: #1b2029; border-left: 4px solid #ffd166; border-radius: 6px;
+    padding: 12px 14px; font-size: 17px; margin: 10px 0; line-height: 1.45; }
+  .reason.big { font-size: 19px; }
+  table.orders { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  table.orders th, table.orders td { border-bottom: 1px solid #2a3040; padding: 5px 8px; text-align: left; }
+  table.orders th { color: #9aa3b2; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  table.orders tr.current td { background: #2c3a2e; font-weight: 700; color: #7df0c0; }
+  .hint { color: #9aa3b2; font-size: 14px; line-height: 1.5; }
+  .replayctl { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+  .replayctl input[type="range"] { flex: 1; }
+  .devstrip { background: #1b2029; border-radius: 8px; padding: 12px 14px; margin-top: 14px; font-size: 15px; }
+  code { background: #1b2029; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+  pre { background: #1b2029; border-radius: 8px; padding: 14px; overflow: auto; font-size: 14px; line-height: 1.5; }
+  h3 { margin: 18px 0 6px; font-size: 20px; color: #ffd166; }
+  .devgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .devgrid textarea { width: 100%; background: #1b2029; color: #eef1f5; border: 1px solid #3a4356;
+    border-radius: 8px; padding: 10px; font-size: 13px; margin-top: 8px; font-family: monospace; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header><h1>BOTARENA</h1>
+<p>Two autonomous bots duel over 30 sealed-bid delivery orders — twice, seats swapped. Lowest valid bid wins; equal bids go to seat A. Each bot starts with 24 capacity; a bid must beat its cost (3 per unit) and stay under the ceiling.</p></header>
+<nav>
+  <button id="tab-arena" class="active">Arena · live duel</button>
+  <button id="tab-replay">Replay</button>
+  <button id="tab-board">Leaderboard</button>
+  <button id="tab-compare">Version comparison</button>
+  <button id="tab-dev">Developer</button>
+</nav>
+
+<section id="screen-arena" class="screen active">
+  <div class="controls">
+    <label>Bot A <select id="bot-a"></select></label>
+    <label>Bot B <select id="bot-b"></select></label>
+    <label>Seed <input id="seed" type="number" value="42" min="1" style="width:90px"></label>
+    <button id="new-duel-btn">New duel</button>
+    <button id="play-btn">▶ Play</button>
+    <button id="step-btn">Step ▶</button>
+    <button id="back-btn">◀ Back</button>
+    <button id="run-end-btn">Run to end</button>
+  </div>
+  <div id="arena-body"></div>
+</section>
+
+<section id="screen-replay" class="screen">
+  <div class="controls">
+    <label>Bot A <select id="replay-bot-a"></select></label>
+    <label>Bot B <select id="replay-bot-b"></select></label>
+    <label>Seed <input id="replay-seed" type="number" value="7" min="1" style="width:90px"></label>
+    <button id="load-replay-btn">Load finished duel</button>
+  </div>
+  <div id="replay-body"></div>
+</section>
+
+<section id="screen-board" class="screen">
+  <div id="board-body"></div>
+</section>
+
+<section id="screen-compare" class="screen">
+  <div class="controls">
+    <label>Version X <select id="compare-x"></select></label>
+    <label>Version Y <select id="compare-y"></select></label>
+    <button id="run-compare-btn">Run comparison</button>
+  </div>
+  <div id="compare-body"></div>
+</section>
+
+<section id="screen-dev" class="screen">
+  <div id="dev-body"></div>
+</section>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
